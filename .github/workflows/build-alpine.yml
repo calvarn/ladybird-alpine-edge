@@ -37,9 +37,17 @@ jobs:
                 pipewire-dev pulseaudio-dev \
                 font-liberation unzip zip tar su-exec
 
-              # Use Alpine tools instead of vcpkg-downloaded Linux binaries,
-              # which may require glibc and fail on musl.
+              # Use Alpine's musl-compatible system tools rather than
+              # vcpkg-downloaded binaries that may require glibc.
               export VCPKG_FORCE_SYSTEM_BINARIES=1
+
+              # Alpine edge's packaged Ninja may be older than Ladybird requires.
+              git clone --depth 1 --branch v1.13.2 \
+                https://github.com/ninja-build/ninja.git /tmp/ninja-src
+              cd /tmp/ninja-src
+              python3 configure.py --bootstrap
+              install -m 755 ninja /usr/local/bin/ninja
+              cd /tmp
 
               cmake --version
               ninja --version
