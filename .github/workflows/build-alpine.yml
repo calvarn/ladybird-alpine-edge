@@ -13,15 +13,16 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+
     steps:
-      - name: Build in Alpine edge
+      - name: Build Ladybird in Alpine
         shell: bash
         run: |
           docker run --rm \
+            --platform linux/amd64 \
             -e BUILD_UID="$(id -u)" \
             -e BUILD_GID="$(id -g)" \
             -v "$GITHUB_WORKSPACE:/work" \
-            -w /tmp \
             alpine:edge sh -euxc '
               apk update
               apk add --no-cache \
@@ -36,10 +37,11 @@ jobs:
                 libxcb-dev xcb-util-wm-dev \
                 pipewire-dev pulseaudio-dev \
                 font-liberation unzip zip tar su-exec
-
-              # Prefer Alpine's musl-compatible system tools over
-              # vcpkg-downloaded binaries.
+              echo /etc/os-release
+              # Use Alpine tools and avoid vcpkg downloads of Linux binaries.
               export VCPKG_FORCE_SYSTEM_BINARIES=1
+              export CC=/usr/bin/clang
+              export CXX=/usr/bin/clang++
 
               # Alpine edge may package a Ninja older than Ladybird requires.
               git clone --depth 1 --branch v1.13.2 \
@@ -49,9 +51,12 @@ jobs:
               install -m 755 ninja /usr/local/bin/ninja
               cd /tmp
 
+              echo "Build environment:"
+              cat /etc/alpine-release
+              "$CC" --version
+              "$CXX" --version
               cmake --version
               ninja --version
-              clang++ --version
 
               cmake --version | grep -Eq "cmake version (3\\.(3[0-9]|[4-9][0-9])|[4-9]\\.)" \
                 || { echo "CMake 3.30+ is required"; exit 1; }
@@ -60,21 +65,21 @@ jobs:
                 "{ if (\$1 < 1 || (\$1 == 1 && \$2 < 13) || (\$1 == 1 && \$2 == 13 && \$3 < 2)) exit 1 }" \
                 || { echo "Ninja 1.13.2+ is required"; exit 1; }
 
-              # Qt is consumed by CMake; it need not provide a pkg-config file.
-              QT6_CONFIG="$(find /usr -name Qt6Config.cmake -print -quit)"
-              test -n "$QT6_CONFIG" \
-                || { echo "Qt6 CMake config not found; check Alpine Qt packages"; exit 1; }
-              echo "Found Qt6 CMake config: $QT6_CONFIG"
-
               addgroup -g "$BUILD_GID" builder
               adduser -D -u "$BUILD_UID" -G builder -h /home/builder builder
               mkdir -p /home/builder/src /work/artifacts
               chown -R builder:builder /home/builder /work/artifacts
 
               su-exec builder:builder sh -euxc "
+                export VCPKG_FORCE_SYSTEM_BINARIES=1
+                export CC=/usr/bin/clang
+                export CXX=/usr/bin/clang++
+
                 git clone --depth 1 https://github.com/LadybirdBrowser/ladybird.git /home/builder/src/ladybird
                 cd /home/builder/src/ladybird
+
                 ./Meta/ladybird.py build
+
                 tar -czf /work/artifacts/ladybird-alpine-musl.tar.gz Build/release
               "
             '
