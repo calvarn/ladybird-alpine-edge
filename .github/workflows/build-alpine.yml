@@ -1,0 +1,49 @@
+name: Build Ladybird on Alpine (musl)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Build in Alpine edge
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -w /work \
+            alpine:edge sh -euxc '
+              apk update
+              apk add --no-cache \
+                bash build-base clang cmake ninja git curl \
+                python3 py3-pip py3-virtualenv \
+                rust cargo rustfmt \
+                autoconf autoconf-archive automake libtool \
+                nasm pkgconf perl \
+                qt6-qtbase-dev qt6-qttools-dev qt6-qtwayland \
+                qt6-qtpositioning-dev \
+                mesa-dev libdrm-dev wayland-dev \
+                libxcb-dev xcb-util-wm-dev \
+                pipewire-dev pulseaudio-dev \
+                font-liberation unzip zip tar
+
+              git clone --depth 1 https://github.com/LadybirdBrowser/ladybird.git /tmp/ladybird
+              cd /tmp/ladybird
+
+              ./Meta/ladybird.py build
+              mkdir -p /work/artifacts
+              tar -czf /work/artifacts/ladybird-alpine-musl.tar.gz Build/release
+            '
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ladybird-alpine-musl
+          path: artifacts/ladybird-alpine-musl.tar.gz
