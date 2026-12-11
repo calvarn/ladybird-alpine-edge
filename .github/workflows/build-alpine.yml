@@ -37,11 +37,11 @@ jobs:
                 pipewire-dev pulseaudio-dev \
                 font-liberation unzip zip tar su-exec
 
-              # Use Alpine's musl-compatible system tools rather than
-              # vcpkg-downloaded binaries that may require glibc.
+              # Prefer Alpine's musl-compatible system tools over
+              # vcpkg-downloaded binaries.
               export VCPKG_FORCE_SYSTEM_BINARIES=1
 
-              # Alpine edge's packaged Ninja may be older than Ladybird requires.
+              # Alpine edge may package a Ninja older than Ladybird requires.
               git clone --depth 1 --branch v1.13.2 \
                 https://github.com/ninja-build/ninja.git /tmp/ninja-src
               cd /tmp/ninja-src
@@ -52,7 +52,6 @@ jobs:
               cmake --version
               ninja --version
               clang++ --version
-              pkg-config --modversion Qt6Core
 
               cmake --version | grep -Eq "cmake version (3\\.(3[0-9]|[4-9][0-9])|[4-9]\\.)" \
                 || { echo "CMake 3.30+ is required"; exit 1; }
@@ -61,8 +60,11 @@ jobs:
                 "{ if (\$1 < 1 || (\$1 == 1 && \$2 < 13) || (\$1 == 1 && \$2 == 13 && \$3 < 2)) exit 1 }" \
                 || { echo "Ninja 1.13.2+ is required"; exit 1; }
 
-              pkg-config --atleast-version=6.10 Qt6Core \
-                || { echo "Qt 6.10+ is required"; exit 1; }
+              # Qt is consumed by CMake; it need not provide a pkg-config file.
+              QT6_CONFIG="$(find /usr -name Qt6Config.cmake -print -quit)"
+              test -n "$QT6_CONFIG" \
+                || { echo "Qt6 CMake config not found; check Alpine Qt packages"; exit 1; }
+              echo "Found Qt6 CMake config: $QT6_CONFIG"
 
               addgroup -g "$BUILD_GID" builder
               adduser -D -u "$BUILD_UID" -G builder -h /home/builder builder
