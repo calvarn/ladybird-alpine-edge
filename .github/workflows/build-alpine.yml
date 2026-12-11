@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Build in Alpine edge
+        shell: bash
         run: |
           docker run --rm \
             -e BUILD_UID="$(id -u)" \
@@ -24,17 +25,36 @@ jobs:
             alpine:edge sh -euxc '
               apk update
               apk add --no-cache \
-                bash build-base clang cmake ninja git curl \
+                bash build-base clang cmake ccache curl git glslang \
+                ninja nasm pkgconf perl \
+                autoconf autoconf-archive automake libtool \
                 python3 py3-pip py3-virtualenv \
                 rust cargo rustfmt \
-                autoconf autoconf-archive automake libtool \
-                nasm pkgconf perl su-exec \
-                qt6-qtbase-dev qt6-qttools-dev qt6-qtwayland \
-                qt6-qtpositioning-dev \
+                qt6-qtbase-dev qt6-qtpositioning-dev qt6-qttools-dev \
+                qt6-qtwayland \
                 mesa-dev libdrm-dev wayland-dev \
                 libxcb-dev xcb-util-wm-dev \
                 pipewire-dev pulseaudio-dev \
-                font-liberation unzip zip tar
+                font-liberation unzip zip tar su-exec
+
+              # Use Alpine tools instead of vcpkg-downloaded Linux binaries,
+              # which may require glibc and fail on musl.
+              export VCPKG_FORCE_SYSTEM_BINARIES=1
+
+              cmake --version
+              ninja --version
+              clang++ --version
+              pkg-config --modversion Qt6Core
+
+              cmake --version | grep -Eq "cmake version (3\\.(3[0-9]|[4-9][0-9])|[4-9]\\.)" \
+                || { echo "CMake 3.30+ is required"; exit 1; }
+
+              ninja --version | awk -F. \
+                "{ if (\$1 < 1 || (\$1 == 1 && \$2 < 13) || (\$1 == 1 && \$2 == 13 && \$3 < 2)) exit 1 }" \
+                || { echo "Ninja 1.13.2+ is required"; exit 1; }
+
+              pkg-config --atleast-version=6.10 Qt6Core \
+                || { echo "Qt 6.10+ is required"; exit 1; }
 
               addgroup -g "$BUILD_GID" builder
               adduser -D -u "$BUILD_UID" -G builder -h /home/builder builder
@@ -50,7 +70,9 @@ jobs:
             '
 
       - name: Upload build artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: ladybird-alpine-musl
           path: artifacts/ladybird-alpine-musl.tar.gz
+          if-no-files-found: error
